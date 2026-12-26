@@ -128,7 +128,7 @@ Required user controls:
 - disable memory collection/retrieval;
 - clear all persistent memories.
 
-The memory service should not silently convert every message into a permanent memory. It should apply a conservative extraction policy, avoid storing sensitive information by default, and allow the user to manage what remains saved.
+V1 does not automatically extract memories from conversation text. A user explicitly saves each memory through the Mini App or `/remember`. Disabling memory turns off retrieval; it does not erase saved records. Users can delete individual memories or clear them all.
 
 ### 4.2 Retrieval flow
 
@@ -170,7 +170,7 @@ Proposed API groups (final paths can follow existing routing conventions):
 | Usage | Read usage and feature limits from existing backend/database sources |
 | Plans | Read current plan information and initiate supported payment flow |
 | MCP | List catalog, connect/disconnect services, inspect granted scopes and permissions |
-| Terminal | Create session, inspect status, stop session, retrieve bounded output |
+
 
 The existing webhook and payment handling must remain compatible. Keep time-critical Telegram payment callbacks synchronous as currently documented in `docs/PRODUCTION_LOCK.md`.
 
@@ -268,7 +268,7 @@ Usage quotas and prices are deliberately unchanged in this work. The Mini App mu
 - Disabling memory prevents memory retrieval and new memory creation.
 - The Mini App and bot use the same orchestrator and quota checks.
 - MCP actions without required permission or confirmation are denied.
-- Terminal workloads cannot access another user's environment or backend secrets.
+- Terminal is not exposed or executable in this release.
 - Failure of search or memory does not silently bypass user isolation or authorization.
 
 ## 13. Known limitations and decisions
