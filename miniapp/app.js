@@ -228,9 +228,12 @@ function renderProfile() {
   const name = profile?.username ? "@" + profile.username : "Telegram account";
   const tier = profile?.tier || "Unknown";
   view.innerHTML = '<section class="subview"><p class="eyebrow">ACCOUNT</p><h1>Settings</h1><div class="placeholder-card"><strong>' + escapeHTML(name) + '</strong><small>Current plan: ' + escapeHTML(tier) + '</small></div><div class="stack-list"><button class="list-card" data-view="memory"><strong>Saved memory</strong><small>View and manage what ZyraXis remembers</small></button><button class="list-card" data-view="models"><strong>Model API key</strong><small>Manage premium BYOK settings</small></button><button class="list-card" data-view="mcp"><strong>Connected tools</strong><small>Manage external service permissions</small></button></div></section>';
-  view.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => render(button.dataset.view)));
 }
 
+view.addEventListener("click", event => {
+  const button = event.target.closest("[data-view]");
+  if (button) render(button.dataset.view);
+});
 document.querySelectorAll(".nav-item").forEach(button => {
   button.addEventListener("click", () => render(button.dataset.view));
 });
