@@ -193,6 +193,8 @@ def get_profile(telegram_id: int = Depends(current_telegram_id)):
 def search_history(
     q: str = Query(min_length=2, max_length=160),
     feature: str | None = Query(default=None, max_length=40),
+    after: datetime | None = Query(default=None),
+    before: datetime | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=50),
     offset: int = Query(default=0, ge=0, le=5000),
     telegram_id: int = Depends(current_telegram_id),
@@ -211,6 +213,10 @@ def search_history(
         )
         if feature:
             query = query.filter(ConversationMessage.feature == feature)
+        if after:
+            query = query.filter(ConversationMessage.created_at >= after)
+        if before:
+            query = query.filter(ConversationMessage.created_at <= before)
         rows = query.order_by(ConversationMessage.created_at.desc()).offset(offset).limit(limit).all()
         return {
             "items": [{
