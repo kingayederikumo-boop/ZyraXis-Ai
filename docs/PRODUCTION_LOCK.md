@@ -70,3 +70,35 @@ every ~30s → delivers on completion).
 None of the above were verified against a live API call as of this
 rebuild — each is built to documented request/response shapes but
 untested end-to-end. Test each once before considering it trustworthy.
+
+
+## Mini App / history / memory / BYOK integration branch
+
+The implementation is being developed on
+`feature/miniapp-history-memory-byok`. It is **not production-active** and
+must not be treated as deployed until reviewed, tested and merged.
+
+The branch adds:
+- Telegram Mini App initData validation and short-lived bearer sessions.
+- Mini App APIs for profile, chat messages, history search, conversation
+  listing/transcripts, memory management and BYOK key management.
+- Conversation session grouping and PostgreSQL full-text search.
+- Explicit user-managed memories, retrieved as bounded reference context.
+- Telegram commands `/history`, `/remember`, `/memories`, `/forget`,
+  `/memoryoff` and `/memoryon`.
+- A persistent Telegram reply keyboard for the bot's feature shortcuts.
+- Premium OpenRouter BYOK for chat, roleplay, coding and web search only.
+
+Before merge/deployment:
+1. Inspect the live Supabase schema and current Alembic revision.
+2. Review migration `0002_history_memory_byok` against the live schema.
+3. Configure `MINIAPP_SESSION_SECRET`, `MINIAPP_ALLOWED_ORIGINS` and
+   `BYOK_ENCRYPTION_KEY` as backend secrets.
+4. Set the real FastAPI origin in `miniapp/config.js`.
+5. Run CI, migration verification and end-to-end tests.
+6. Deploy the Mini App separately and configure its HTTPS URL in BotFather.
+
+Terminal execution is deferred. MCP connection execution and credential
+storage are not enabled in this branch; the Mini App screen remains an
+informational placeholder until the authorization and adapter layers are
+implemented and tested.
