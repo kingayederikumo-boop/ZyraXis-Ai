@@ -65,7 +65,8 @@ Only use `upgrade head` against a genuinely fresh database.
 ## Commands
 
 `/start /help /menu /usage /premium /chat /roleplay /exitroleplay
-/analyze /image /video /search /code` — public.
+/analyze /image /video /search /code /history /remember /memories /forget
+/memoryoff /memoryon` — public.
 
 `/admin /premiumadd /premiumremove /starbalance /stars` — restricted to
 `users.is_admin = true`, deliberately not registered in BotFather's
