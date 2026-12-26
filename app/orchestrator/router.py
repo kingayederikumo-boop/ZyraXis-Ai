@@ -2,7 +2,9 @@ from app.providers.openrouter import OpenRouterClient
 from app.gateway.guard import Gatekeeper, FEATURE_TO_DB_EVENT
 from app.gateway.auth import AuthService
 from app.database.session import SessionLocal
-from app.database.models import UsageEvent, ConversationMessage
+from app.database.models import UsageEvent, ConversationMessage, ConversationSession
+from app.services.memory import memory_service
+from datetime import datetime, timedelta, timezone
 from app.ops.logger import OpsLogger
 from app.core.engine import ExecutionEngine
 
@@ -16,14 +18,43 @@ MEMORY_FEATURES = {"chat", "roleplay", "code"}
 HISTORY_LIMIT = 20  # last 20 messages = 10 exchanges
 
 
-def _fetch_history(db, telegram_id, feature):
-    rows = (
-        db.query(ConversationMessage)
-        .filter(ConversationMessage.telegram_id == telegram_id, ConversationMessage.feature == feature)
-        .order_by(ConversationMessage.created_at.desc())
-        .limit(HISTORY_LIMIT)
-        .all()
+def _get_or_create_conversation(db, telegram_id, feature):
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=24)
+    session = (
+        db.query(ConversationSession)
+        .filter(
+            ConversationSession.telegram_id == telegram_id,
+            ConversationSession.feature == feature,
+            ConversationSession.last_message_at >= cutoff,
+        )
+        .order_by(ConversationSession.last_message_at.desc())
+        .first()
     )
+    if session is None:
+        session = ConversationSession(
+            telegram_id=telegram_id,
+            feature=feature,
+            last_message_at=now,
+        )
+        db.add(session)
+        db.commit()
+        db.refresh(session)
+    return session
+
+
+def _fetch_history(db, telegram_id, feature, conversation_id=None):
+    query = db.query(ConversationMessage).filter(
+        ConversationMessage.telegram_id == telegram_id,
+        ConversationMessage.feature == feature,
+        ConversationMessage.deleted_at.is_(None),
+    )
+    if conversation_id:
+        query = query.filter(ConversationMessage.conversation_id == conversation_id)
+    else:
+        # Legacy rows created before conversation grouping remain usable.
+        query = query.filter(ConversationMessage.conversation_id.is_(None))
+    rows = query.order_by(ConversationMessage.created_at.desc()).limit(HISTORY_LIMIT).all()
     rows.reverse()
     return [{"role": r.role, "content": r.content} for r in rows]
 
@@ -74,15 +105,24 @@ class Orchestrator:
                 return {"status": "blocked", "tier": tier, "feature": feature}
 
             run_context = dict(context or {})
+            conversation_id = None
             if feature in MEMORY_FEATURES:
                 db = SessionLocal()
                 try:
-                    run_context["history"] = _fetch_history(db, tid, feature)
+                    conversation = _get_or_create_conversation(db, tid, feature)
+                    conversation_id = conversation.id
+                    run_context["history"] = _fetch_history(db, tid, feature, conversation_id)
                 finally:
                     db.close()
+                try:
+                    run_context["memories"] = memory_service.relevant(tid, text)
+                except Exception as memory_error:
+                    # Memory is optional; a retrieval failure must not block chat.
+                    logger.error("memory_retrieval_failed", telegram_id, str(memory_error))
+                    run_context["memories"] = []
 
             try:
-                response = engine.run(feature, text, context=run_context)
+                response = engine.run(feature, text, context=run_context, telegram_id=tid)
             except NotImplementedError:
                 return {"status": "unsupported", "feature": feature}
             except Exception as e:
@@ -101,8 +141,23 @@ class Orchestrator:
             if feature in MEMORY_FEATURES:
                 db = SessionLocal()
                 try:
-                    db.add(ConversationMessage(telegram_id=tid, feature=feature, role="user", content=text))
-                    db.add(ConversationMessage(telegram_id=tid, feature=feature, role="assistant", content=response))
+                    now = datetime.now(timezone.utc)
+                    db.add(ConversationMessage(
+                        telegram_id=tid, feature=feature, role="user",
+                        content=text, conversation_id=conversation_id,
+                    ))
+                    db.add(ConversationMessage(
+                        telegram_id=tid, feature=feature, role="assistant",
+                        content=response, conversation_id=conversation_id,
+                    ))
+                    if conversation_id:
+                        db.query(ConversationSession).filter(
+                            ConversationSession.id == conversation_id,
+                            ConversationSession.telegram_id == tid,
+                        ).update({
+                            "last_message_at": now,
+                            "updated_at": now,
+                        })
                     db.commit()
                 finally:
                     db.close()
