@@ -150,6 +150,8 @@ def current_telegram_id(authorization: str = Header(default="")) -> int:
 
 
 def _require_premium(telegram_id: int) -> User:
+    if not Config.BYOK_ENABLED:
+        raise HTTPException(status_code=503, detail="BYOK is not enabled yet")
     db = SessionLocal()
     try:
         user = db.query(User).filter(User.telegram_id == telegram_id).first()
