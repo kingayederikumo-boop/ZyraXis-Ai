@@ -157,7 +157,7 @@ async function renderHistory() {
 }
 
 async function renderMemory() {
-  view.innerHTML = '<section class="subview"><p class="eyebrow">PERSONAL CONTEXT</p><h1>Saved memory</h1><p>Only memories you save are retained in this first version. You can edit, delete or disable retrieval.</p><div id="memoryState" class="placeholder-card">Loading memory…</div><form id="memoryCreate" class="mini-form"><input id="memoryContent" maxlength="1200" placeholder="Add a memory" required><button type="submit">Save</button></form><div id="memoryItems" class="stack-list"></div></section>';
+  view.innerHTML = '<section class="subview"><p class="eyebrow">PERSONAL CONTEXT</p><h1>Saved memory</h1><p>Only memories you save are retained in this first version. You can edit, delete or disable retrieval.</p><div id="memoryState" class="placeholder-card">Loading memory…</div><form id="memoryCreate" class="mini-form"><input id="memoryContent" maxlength="1200" placeholder="Add a memory" required><button type="submit">Save</button></form><button id="clearMemories" class="danger-button" type="button">Clear all saved memories</button><div id="memoryItems" class="stack-list"></div></section>';
   const state = document.getElementById("memoryState");
   const items = document.getElementById("memoryItems");
   async function load() {
@@ -165,7 +165,7 @@ async function renderMemory() {
       const data = await api("/memory");
       state.innerHTML = '<label class="toggle-row"><span>Memory retrieval</span><input type="checkbox" id="memoryToggle" ' + (data.enabled ? "checked" : "") + '></label>';
       items.innerHTML = data.items.length ? data.items.map(item =>
-        '<article class="list-card"><p>' + escapeHTML(item.content) + '</p><small>' + escapeHTML(item.category) + '</small><div class="card-actions"><button data-delete-memory="' + escapeHTML(item.id) + '">Delete</button></div></article>'
+        '<article class="list-card"><p>' + escapeHTML(item.content) + '</p><small>' + escapeHTML(item.category) + '</small><div class="card-actions"><button data-edit-memory="' + escapeHTML(item.id) + '" data-memory-content="' + escapeHTML(item.content) + '">Edit</button><button data-delete-memory="' + escapeHTML(item.id) + '">Delete</button></div></article>'
       ).join("") : '<div class="placeholder-card"><small>No saved memories yet.</small></div>';
       document.getElementById("memoryToggle").addEventListener("change", async event => {
         try { await api("/memory-settings", { method: "PUT", body: { enabled: event.target.checked } }); }
@@ -185,9 +185,25 @@ async function renderMemory() {
     } catch (error) { notify(error.message); }
   });
   items.addEventListener("click", async event => {
-    const button = event.target.closest("[data-delete-memory]");
-    if (!button) return;
-    try { await api("/memory/" + encodeURIComponent(button.dataset.deleteMemory), { method: "DELETE" }); await load(); }
+    const remove = event.target.closest("[data-delete-memory]");
+    const edit = event.target.closest("[data-edit-memory]");
+    try {
+      if (remove) {
+        await api("/memory/" + encodeURIComponent(remove.dataset.deleteMemory), { method: "DELETE" });
+        await load();
+      } else if (edit) {
+        const updated = window.prompt("Edit saved memory", edit.dataset.memoryContent || "");
+        if (updated === null || !updated.trim()) return;
+        await api("/memory/" + encodeURIComponent(edit.dataset.editMemory), {
+          method: "PUT", body: { content: updated.trim(), category: "general" }
+        });
+        await load();
+      }
+    } catch (error) { notify(error.message); }
+  });
+  document.getElementById("clearMemories").addEventListener("click", async () => {
+    if (!window.confirm("Clear all saved memories?")) return;
+    try { await api("/memory", { method: "DELETE" }); await load(); notify("Saved memories cleared."); }
     catch (error) { notify(error.message); }
   });
 }
