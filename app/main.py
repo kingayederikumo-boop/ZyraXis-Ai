@@ -1,4 +1,6 @@
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from app.api.miniapp import router as miniapp_router
 import os
 import json
 import time
@@ -9,6 +11,20 @@ from app.bot.telegram_client import answer_pre_checkout_query_async, get_bot
 from app.bot.payments import parse_invoice_payload
 
 app = FastAPI()
+# Mini App uses a bearer session, not cookies. Set MINIAPP_ALLOWED_ORIGINS
+# to the deployed Mini App origin(s); wildcard is the non-credentialed default.
+_allowed_origins = [
+    origin.strip() for origin in os.getenv("MINIAPP_ALLOWED_ORIGINS", "*").split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+app.include_router(miniapp_router)
 
 _redis = redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379"), decode_responses=True)
 QUEUE_NAME = "telegram_updates"
