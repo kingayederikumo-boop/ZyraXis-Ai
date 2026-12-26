@@ -14,6 +14,7 @@ from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
+from sqlalchemy import func, or_
 
 from app.config import Config
 from app.database.session import SessionLocal
@@ -199,7 +200,12 @@ def search_history(
         query = db.query(ConversationMessage).filter(
             ConversationMessage.telegram_id == telegram_id,
             ConversationMessage.deleted_at.is_(None),
-            ConversationMessage.content.ilike(f"%{q}%"),
+            or_(
+                func.to_tsvector("simple", func.coalesce(ConversationMessage.content, "")).op("@@")(
+                    func.plainto_tsquery("simple", q)
+                ),
+                ConversationMessage.content.ilike(f"%{q}%"),
+            ),
         )
         if feature:
             query = query.filter(ConversationMessage.feature == feature)
@@ -369,7 +375,7 @@ def delete_memory(memory_id: str, telegram_id: int = Depends(current_telegram_id
         db.close()
 
 
-@router.put("/memory/settings")
+@router.put("/memory-settings")
 def update_memory_settings(
     body: MemorySetting,
     telegram_id: int = Depends(current_telegram_id),
