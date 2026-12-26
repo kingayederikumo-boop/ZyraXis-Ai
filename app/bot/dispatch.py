@@ -8,7 +8,7 @@ Handles /start, /help, /menu, /usage, /premium, /chat, /roleplay,
 the worker.
 """
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
 
 from app.config import Config
 from app.database.session import SessionLocal
@@ -30,10 +30,25 @@ def _bar(pct: int) -> str:
     return "█" * filled + "░" * (10 - filled)
 
 
+def main_reply_keyboard():
+    return ReplyKeyboardMarkup(
+        [
+            ["💬 Chat", "🎭 Roleplay"],
+            ["📄 Analyze File", "🖼 Image Studio"],
+            ["🔍 Web Search", "📊 Usage"],
+            ["🕘 History", "👑 Premium"],
+            ["⚙️ Settings"],
+        ],
+        resize_keyboard=True,
+        is_persistent=True,
+        one_time_keyboard=False,
+    )
+
+
 def cmd_start(telegram_id: str, first_name: str = None, args: str = ""):
     auth.get_or_create_user(telegram_id)
     name = f" {first_name}" if first_name else ""
-    return f"👋 Hey{name}! I'm ZyraXis AI.\n\nHow can I assist you today?", None
+    return f"👋 Hey{name}! I'm ZyraXis AI.\n\nHow can I assist you today?", main_reply_keyboard()
 
 
 def cmd_help(telegram_id: str, first_name: str = None, args: str = ""):
@@ -71,7 +86,7 @@ def cmd_menu(telegram_id: str, first_name: str = None, args: str = ""):
          InlineKeyboardButton("👑 Premium", callback_data="menu:premium")],
         [InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings")],
     ]
-    return "Main Menu", InlineKeyboardMarkup(keyboard)
+    return "Choose an option using the menu below.", main_reply_keyboard()
 
 
 def cmd_usage(telegram_id: str, first_name: str = None, args: str = ""):
@@ -341,6 +356,14 @@ def cmd_starbalance(telegram_id: str, first_name: str = None, args: str = ""):
     return STAR_BALANCE_MARKER, None
 
 
+def cmd_history_prompt(telegram_id: str, first_name: str = None, args: str = ""):
+    return "Use /history followed by words or a phrase to search your saved messages.", None
+
+
+def cmd_settings(telegram_id: str, first_name: str = None, args: str = ""):
+    return "Open the ZyraXis Mini App using the bot's menu button to manage your account, memory and model settings.", None
+
+
 COMMANDS = {
     "/start": cmd_start,
     "/help": cmd_help,
@@ -395,6 +418,24 @@ def dispatch(text: str, telegram_id: str, first_name: str = None):
     ("orchestrate", feature, args) - hand off to the Orchestrator
     None - not a known command
     """
+    button_routes = {
+        "💬 Chat": cmd_chat,
+        "🎭 Roleplay": cmd_roleplay,
+        "📄 Analyze File": cmd_analyze,
+        "🖼 Image Studio": cmd_image_prompt,
+        "🔍 Web Search": cmd_search_prompt,
+        "📊 Usage": cmd_usage,
+        "🕘 History": cmd_history_prompt,
+        "👑 Premium": cmd_premium,
+        "⚙️ Settings": cmd_settings,
+    }
+    selected = text.strip()
+    if selected in button_routes:
+        reply_text, reply_markup = button_routes[selected](
+            telegram_id, first_name=first_name, args=""
+        )
+        return ("canned", reply_text, reply_markup)
+
     parts = text.strip().split(maxsplit=1)
     command = parts[0].split("@")[0].lower()
     args = parts[1] if len(parts) > 1 else ""
