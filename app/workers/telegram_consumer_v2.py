@@ -197,6 +197,17 @@ async def process_event(event: dict):
         if not text:
             return
 
+        reply_buttons = {
+            "💬 Chat", "🎭 Roleplay", "📄 Analyze File", "🖼 Image Studio",
+            "🔍 Web Search", "📊 Usage", "🕘 History", "👑 Premium", "⚙️ Settings",
+        }
+        if text in reply_buttons:
+            result = dispatch(text, user_id, first_name=first_name)
+            if result and result[0] == "canned":
+                _, reply_text, reply_markup = result
+                await send_message(chat_id, reply_text, reply_markup=reply_markup)
+                return
+
         if text.startswith("/"):
             result = dispatch(text, user_id, first_name=first_name)
 
