@@ -76,17 +76,6 @@ def cmd_help(telegram_id: str, first_name: str = None, args: str = ""):
 
 
 def cmd_menu(telegram_id: str, first_name: str = None, args: str = ""):
-    keyboard = [
-        [InlineKeyboardButton("💬 Chat with AI", callback_data="menu:chat"),
-         InlineKeyboardButton("🎭 Roleplay", callback_data="menu:roleplay")],
-        [InlineKeyboardButton("📄 Analyze File", callback_data="menu:file"),
-         InlineKeyboardButton("🖼 Generate Image", callback_data="menu:image")],
-        [InlineKeyboardButton("🎥 Generate Video", callback_data="menu:video"),
-         InlineKeyboardButton("🔍 Web Search", callback_data="menu:search")],
-        [InlineKeyboardButton("📊 Usage", callback_data="menu:usage"),
-         InlineKeyboardButton("👑 Premium", callback_data="menu:premium")],
-        [InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings")],
-    ]
     return "Choose an option using the menu below.", main_reply_keyboard()
 
 
@@ -367,7 +356,7 @@ def cmd_history_prompt(telegram_id: str, first_name: str = None, args: str = "")
 
 
 def cmd_settings(telegram_id: str, first_name: str = None, args: str = ""):
-    return "Open the ZyraXis Mini App using the bot's menu button to manage your account, memory and model settings.", None
+    return "The Mini App menu button will open your account, memory and model settings once the app is deployed and configured.", None
 
 
 COMMANDS = {
