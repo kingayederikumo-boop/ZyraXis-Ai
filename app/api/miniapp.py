@@ -9,11 +9,11 @@ import hmac
 import json
 import re
 import time
+from datetime import datetime, timezone
 from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import or_
 
 from app.config import Config
 from app.database.session import SessionLocal
@@ -51,6 +51,11 @@ class BYOKUpdate(BaseModel):
     provider: str = Field(default="openrouter", min_length=1, max_length=30)
     api_key: str = Field(min_length=20, max_length=500)
     model: str = Field(default="openai/gpt-4o-mini", min_length=3, max_length=120)
+
+
+class MiniAppMessage(BaseModel):
+    text: str = Field(min_length=1, max_length=12000)
+    feature: str = Field(default="chat", min_length=1, max_length=30)
 
 
 def _b64(data: bytes) -> str:
@@ -139,7 +144,7 @@ def _require_premium(telegram_id: int) -> User:
     db = SessionLocal()
     try:
         user = db.query(User).filter(User.telegram_id == telegram_id).first()
-        if not user or user.status != "active" or user.tier == "free":
+        if not user or user.status != "active" or user.tier not in {"pro", "plus", "expert"}:
             raise HTTPException(status_code=403, detail="BYOK is available to premium users")
         return user
     finally:
@@ -205,6 +210,27 @@ def search_history(
         db.close()
 
 
+@router.get("/history/conversations")
+def list_conversations(
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=5000),
+    telegram_id: int = Depends(current_telegram_id),
+):
+    db = SessionLocal()
+    try:
+        rows = db.query(ConversationSession).filter(
+            ConversationSession.telegram_id == telegram_id,
+        ).order_by(ConversationSession.last_message_at.desc()).offset(offset).limit(limit).all()
+        return {"items": [{
+            "id": str(row.id),
+            "feature": row.feature,
+            "title": row.title,
+            "last_message_at": row.last_message_at.isoformat() if row.last_message_at else None,
+        } for row in rows]}
+    finally:
+        db.close()
+
+
 @router.get("/history/conversations/{conversation_id}")
 def get_conversation(
     conversation_id: str,
@@ -236,6 +262,22 @@ def get_conversation(
         }
     finally:
         db.close()
+
+
+@router.post("/messages")
+def send_miniapp_message(
+    body: MiniAppMessage,
+    telegram_id: int = Depends(current_telegram_id),
+):
+    from app.orchestrator.router import Orchestrator
+
+    allowed = {"chat", "roleplay", "code", "search"}
+    if body.feature not in allowed:
+        raise HTTPException(status_code=400, detail="Unsupported Mini App chat feature")
+    result = Orchestrator().handle_message(
+        str(telegram_id), body.text, feature=body.feature
+    )
+    return result
 
 
 @router.get("/memory")
@@ -309,9 +351,7 @@ def delete_memory(memory_id: str, telegram_id: int = Depends(current_telegram_id
         ).first()
         if not row:
             raise HTTPException(status_code=404, detail="Memory not found")
-        row.deleted_at = __import__("datetime").datetime.datetime.now(
-            __import__("datetime").timezone.utc
-        )
+        row.deleted_at = datetime.now(timezone.utc)
         db.commit()
         return {"ok": True}
     finally:
@@ -395,9 +435,7 @@ def save_byok(body: BYOKUpdate, telegram_id: int = Depends(current_telegram_id))
             row.encrypted_key = encrypted
             row.model = body.model
             row.active = True
-            row.updated_at = __import__("datetime").datetime.datetime.now(
-                __import__("datetime").timezone.utc
-            )
+            row.updated_at = datetime.now(timezone.utc)
         else:
             row = UserModelKey(
                 telegram_id=telegram_id,
@@ -415,7 +453,7 @@ def save_byok(body: BYOKUpdate, telegram_id: int = Depends(current_telegram_id))
 
 @router.delete("/byok")
 def delete_byok(telegram_id: int = Depends(current_telegram_id)):
-    _require_premium(telegram_id)
+    # Revocation must remain available even after a user downgrades.
     db = SessionLocal()
     try:
         db.query(UserModelKey).filter(
