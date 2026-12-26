@@ -137,7 +137,15 @@ def _verify_telegram_init_data(init_data: str) -> dict:
 def current_telegram_id(authorization: str = Header(default="")) -> int:
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Bearer session required")
-    return _read_session(authorization[7:].strip())
+    telegram_id = _read_session(authorization[7:].strip())
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.telegram_id == telegram_id).first()
+        if not user or user.status != "active":
+            raise HTTPException(status_code=403, detail="Account is not active")
+        return telegram_id
+    finally:
+        db.close()
 
 
 def _require_premium(telegram_id: int) -> User:
@@ -154,9 +162,11 @@ def _require_premium(telegram_id: int) -> User:
 @router.post("/session")
 def exchange_session(body: SessionExchange):
     verified = _verify_telegram_init_data(body.init_data)
-    auth_service.get_or_create_user(
+    user = auth_service.get_or_create_user(
         verified["telegram_id"], username=verified.get("username")
     )
+    if user.status != "active":
+        raise HTTPException(status_code=403, detail="Account is not active")
     return {
         "access_token": _issue_session(verified["telegram_id"]),
         "token_type": "bearer",
@@ -334,6 +344,7 @@ def update_memory(
             raise HTTPException(status_code=404, detail="Memory not found")
         row.content = body.content.strip()
         row.category = body.category
+        row.updated_at = datetime.now(timezone.utc)
         db.commit()
         return {"ok": True}
     finally:
