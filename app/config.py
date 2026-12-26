@@ -10,6 +10,7 @@ class Config:
     # app/main.py. Optional: if unset, startup just skips registration
     # (so local/dev runs without a public URL don't crash on boot).
     WEBHOOK_URL = os.getenv("WEBHOOK_URL")
+    MINIAPP_SESSION_SECRET = os.getenv("MINIAPP_SESSION_SECRET")
 
     # Optional per-feature keys, for spend-limit isolation on OpenRouter's
     # dashboard (image/video cost more per call than chat text - a separate
