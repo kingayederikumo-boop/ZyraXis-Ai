@@ -1,7 +1,7 @@
 # ZyraXis Mini App and Backend Integration
 
 **Status:** Architecture decision — approved for implementation planning  
-**Scope:** Mini App, conversation history, persistent memory, MCP connections, terminal capability  
+**Scope:** Mini App, conversation history, persistent memory, MCP foundation, BYOK model keys  
 **Production changes:** None made by this document
 
 ## 1. Product boundary
@@ -194,25 +194,43 @@ References:
 - https://modelcontextprotocol.io/specification/2025-03-26/basic/authorization
 - https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices
 
-## 8. Terminal capability
+## 8. Terminal capability — deferred
 
-Terminal execution must be a separate isolated execution service. It must never execute user code inside the FastAPI webhook process or the persistent Telegram worker.
+Terminal execution is explicitly out of the current implementation scope. Do not add a terminal UI, API endpoint or worker execution path yet. Keep the future boundary documented only: when revisited, it must run in a separate per-user isolated execution service, never inside the webhook or Telegram worker. It will require resource limits, restricted networking, ephemeral storage, cleanup, audit records and a kill switch before any user-facing release.
 
-Minimum controls before enabling it:
+## 9. BYOK — Bring Your Own Model API Key
 
-- one isolated environment per user/session;
-- strict CPU, memory, disk and wall-clock limits;
-- ephemeral filesystem with explicit upload/download boundaries;
-- restricted network access by default;
-- no access to host files, deployment secrets, database credentials or other users' sessions;
-- process termination and cleanup on timeout or session expiry;
-- bounded output and storage;
-- audit records for session creation, execution and termination;
-- abuse detection and a global kill switch.
+BYOK is a premium capability. The first implementation target is **OpenRouter keys**, because ZyraXis already routes chat, roleplay, coding and web search through OpenRouter. Supporting direct OpenAI, Anthropic and Google keys requires separate provider adapters and is not silently implied by storing a key.
 
-Do not expose a terminal feature in the Mini App until isolation and cleanup have been tested. The Mini App may show the session interface before execution is enabled, but must clearly mark it unavailable.
+### User experience
 
-## 9. Data isolation and security
+- Premium user adds or replaces an OpenRouter API key in Mini App settings.
+- User selects an OpenRouter model identifier from an allow-listed/configured model catalogue.
+- ZyraXis uses that user's key for supported text requests; otherwise it uses the platform key and existing routing.
+- User can remove the key at any time.
+- The UI shows provider, selected model and connection status, never the full saved key after submission.
+
+### Security and billing rules
+
+- Enforce paid-tier eligibility in the backend on every create/update/use operation. Never trust a tier value from the browser.
+- Encrypt keys at rest with authenticated encryption using a dedicated server-side key-management secret. Do not reuse the Telegram bot token, database password or session-signing secret.
+- Decrypt only inside the provider adapter immediately before the outbound request.
+- Never return a saved key, log it, put it in prompts, include it in audit payloads or store it in browser storage.
+- Support replacement and revocation; deleting the record makes the key unavailable to future requests.
+- Do not silently fall back to the platform key if a user's BYOK key fails. Tell the user the configured key failed, so they do not unexpectedly incur platform usage or costs.
+- BYOK does not bypass ZyraXis's own abuse controls, feature permissions, rate limits or usage accounting. Decide separately whether provider usage is excluded from platform token-cost budgets; it should still be counted for product usage analytics.
+- The first release supports OpenRouter text endpoints only. Image/video BYOK and direct-provider adapters are separate work.
+
+### Required environment configuration
+
+- A dedicated BYOK encryption key, generated and stored as a Railway/Vercel server-side secret.
+- No default or hardcoded encryption key. If it is missing, BYOK management and use must fail closed with a clear service-unavailable response.
+
+### Provider routing
+
+The orchestrator resolves the user's active BYOK configuration only after authenticating the user and checking premium eligibility. The model client is constructed per request using the decrypted key and selected model. Platform fallback chains are disabled for BYOK requests, and provider errors are returned without retrying against ZyraXis's own key.
+
+## 10. Data isolation and security
 
 - The backend is the authorization boundary.
 - Every user-owned record is scoped to the verified Telegram ID.
@@ -222,7 +240,7 @@ Do not expose a terminal feature in the Mini App until isolation and cleanup hav
 - Audit security-sensitive actions without storing unnecessary message content.
 - Treat all retrieved history, uploaded content and MCP output as untrusted input.
 
-## 10. Implementation sequence
+## 11. Implementation sequence
 
 | Step | Deliverable | Exit condition |
 |---|---|---|
@@ -233,12 +251,12 @@ Do not expose a terminal feature in the Mini App until isolation and cleanup hav
 | 5 | Memory MVP | View/edit/delete/disable works; retrieval is bounded |
 | 6 | Mini App integration | Profile, conversations, memory and usage read from backend |
 | 7 | MCP permission foundation | Connections are scoped, revocable and audited |
-| 8 | Terminal isolation proof | Security and resource-limit tests pass before product exposure |
+| 8 | Terminal capability | Deferred; no execution code or UI in this release |
 | 9 | BotFather setup and deployment | Mini App URL configured; menu launch and reply keyboard tested separately |
 
 Usage quotas and prices are deliberately unchanged in this work. The Mini App must read the current backend values.
 
-## 11. Acceptance tests
+## 12. Acceptance tests
 
 - A user cannot read another user's conversations, search results, memories, MCP connections or terminal sessions.
 - A browser-supplied Telegram ID cannot override the identity established by validated initData.
@@ -253,7 +271,7 @@ Usage quotas and prices are deliberately unchanged in this work. The Mini App mu
 - Terminal workloads cannot access another user's environment or backend secrets.
 - Failure of search or memory does not silently bypass user isolation or authorization.
 
-## 12. Known limitations and decisions
+## 13. Known limitations and decisions
 
 1. Existing `conversation_messages` records have no conversation ID. A migration/backfill is required before promising clean conversation-level management.
 2. Existing context loading is limited to the latest 20 messages per feature. Search is not implemented yet.
@@ -261,4 +279,4 @@ Usage quotas and prices are deliberately unchanged in this work. The Mini App mu
 4. Persistent memory, MCP management and terminal execution are not implemented by this document.
 5. No production database schema, deployment configuration, webhook or BotFather setting was changed as part of this architecture pass.
 
-**Decision:** Keep one shared backend and identity model. Implement message history search and the memory MVP before expanding to MCP and terminal execution. Keep terminal disabled until its isolation boundary is independently verified.
+**Decision:** Keep one shared backend and identity model. Implement message history search, memory, Mini App integration and premium OpenRouter BYOK first. Build the MCP permission/connection foundation after those. Terminal is deferred entirely; do not expose it.
