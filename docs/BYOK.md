@@ -2,7 +2,7 @@
 
 ## Decision
 
-BYOK is a premium ZyraXis feature. The first supported provider is OpenRouter, which matches the current text-generation routing already used by ZyraXis.
+BYOK is designed as a premium ZyraXis feature. The first supported provider is OpenRouter, which matches the current text-generation routing already used by ZyraXis. The implementation is **disabled by default** behind the server-side `BYOK_ENABLED=false` flag. Do not enable it until the provider's current terms, minimum-age requirements, payment rules and the product's user-eligibility process have been reviewed. Never bypass an age or identity requirement.
 
 A user supplies their own OpenRouter API key and selects a model available to that key. ZyraXis then sends supported text requests through that user's OpenRouter account.
 
@@ -73,9 +73,9 @@ After saving, clear the key input immediately and never prefill it from stored d
 
 ## Deployment requirements
 
-A dedicated encryption secret must be configured on the backend before BYOK can be enabled. The feature must fail closed when that secret is absent. Do not use the bot token, database URL, session secret or a checked-in value as the encryption key.
+A dedicated encryption secret must be configured on the backend before BYOK can be enabled. `BYOK_ENABLED` must remain `false` until eligibility and provider terms have been reviewed; setting it to `true` is an operator-controlled release gate, not a user-facing setting. The feature must fail closed when that secret is absent. Do not use the bot token, database URL, session secret or a checked-in value as the encryption key.
 
-The encryption secret must be backed up securely. Losing it makes existing encrypted keys unrecoverable; rotating it requires a planned re-encryption process.
+Generate a Fernet key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and store it only as a backend environment secret. The encryption secret must be backed up securely. Losing it makes existing encrypted keys unrecoverable; rotating it requires a planned re-encryption process.
 
 ## Acceptance tests
 
