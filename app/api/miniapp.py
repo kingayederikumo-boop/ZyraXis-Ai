@@ -282,6 +282,48 @@ def get_conversation(
         db.close()
 
 
+@router.get("/history/messages/{message_id}/context")
+def get_message_context(
+    message_id: str,
+    telegram_id: int = Depends(current_telegram_id),
+):
+    from datetime import timedelta
+
+    db = SessionLocal()
+    try:
+        target = db.query(ConversationMessage).filter(
+            ConversationMessage.id == message_id,
+            ConversationMessage.telegram_id == telegram_id,
+            ConversationMessage.deleted_at.is_(None),
+        ).first()
+        if not target:
+            raise HTTPException(status_code=404, detail="Message not found")
+        query = db.query(ConversationMessage).filter(
+            ConversationMessage.telegram_id == telegram_id,
+            ConversationMessage.feature == target.feature,
+            ConversationMessage.deleted_at.is_(None),
+        )
+        if target.conversation_id:
+            query = query.filter(ConversationMessage.conversation_id == target.conversation_id)
+        else:
+            query = query.filter(
+                ConversationMessage.created_at >= target.created_at - timedelta(minutes=15),
+                ConversationMessage.created_at <= target.created_at + timedelta(minutes=15),
+            )
+        rows = query.order_by(ConversationMessage.created_at.asc()).limit(100).all()
+        return {
+            "feature": target.feature,
+            "messages": [{
+                "id": str(row.id),
+                "role": row.role,
+                "content": row.content,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            } for row in rows],
+        }
+    finally:
+        db.close()
+
+
 @router.post("/messages")
 def send_miniapp_message(
     body: MiniAppMessage,
