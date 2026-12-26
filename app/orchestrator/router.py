@@ -44,17 +44,20 @@ def _get_or_create_conversation(db, telegram_id, feature):
 
 
 def _fetch_history(db, telegram_id, feature, conversation_id=None):
-    query = db.query(ConversationMessage).filter(
-        ConversationMessage.telegram_id == telegram_id,
-        ConversationMessage.feature == feature,
-        ConversationMessage.deleted_at.is_(None),
+    # Preserve the previous behavior: model context is the latest 20
+    # messages for this user and feature, even across session boundaries.
+    # Conversation IDs are for transcript organization and search results.
+    rows = (
+        db.query(ConversationMessage)
+        .filter(
+            ConversationMessage.telegram_id == telegram_id,
+            ConversationMessage.feature == feature,
+            ConversationMessage.deleted_at.is_(None),
+        )
+        .order_by(ConversationMessage.created_at.desc())
+        .limit(HISTORY_LIMIT)
+        .all()
     )
-    if conversation_id:
-        query = query.filter(ConversationMessage.conversation_id == conversation_id)
-    else:
-        # Legacy rows created before conversation grouping remain usable.
-        query = query.filter(ConversationMessage.conversation_id.is_(None))
-    rows = query.order_by(ConversationMessage.created_at.desc()).limit(HISTORY_LIMIT).all()
     rows.reverse()
     return [{"role": r.role, "content": r.content} for r in rows]
 
