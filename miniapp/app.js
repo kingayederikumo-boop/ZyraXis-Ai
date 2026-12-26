@@ -168,7 +168,7 @@ async function renderMemory() {
         '<article class="list-card"><p>' + escapeHTML(item.content) + '</p><small>' + escapeHTML(item.category) + '</small><div class="card-actions"><button data-delete-memory="' + escapeHTML(item.id) + '">Delete</button></div></article>'
       ).join("") : '<div class="placeholder-card"><small>No saved memories yet.</small></div>';
       document.getElementById("memoryToggle").addEventListener("change", async event => {
-        try { await api("/memory/settings", { method: "PUT", body: { enabled: event.target.checked } }); }
+        try { await api("/memory-settings", { method: "PUT", body: { enabled: event.target.checked } }); }
         catch (error) { event.target.checked = !event.target.checked; notify(error.message); }
       });
     } catch (error) { state.textContent = error.message; }
