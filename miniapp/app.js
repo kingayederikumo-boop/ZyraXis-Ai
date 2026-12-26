@@ -1,9 +1,240 @@
-const tg=window.Telegram?.WebApp;if(tg){tg.ready();tg.expand();tg.setHeaderColor?.("#100d18");tg.setBackgroundColor?.("#100d18")}
-const view=document.getElementById("view"),toast=document.getElementById("toast");
-const pages={chat:["Your conversations","Your chats will appear here when connected to the ZyraXis conversation API.","Conversation history"],usage:["Your usage","Usage figures will be loaded from the backend. Daily quotas are intentionally not defined in this frontend.","Usage overview"],plans:["Choose your plan","Plan prices and entitlements will come from the billing service.","Subscription plans"],features:["Explore ZyraXis","Feature access is checked by the backend.","Your AI tools"],profile:["Your account","Account details and preferences will appear after server-side identity verification.","Account settings"]};
-function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2300)}
-function render(name){if(name==="home"){location.reload();return}const p=pages[name]||pages.features;view.innerHTML='<section class="subview"><p class="eyebrow">ZYRAXIS AI</p><h1>'+p[0]+'</h1><p>'+p[1]+'</p><div class="placeholder-card"><strong>'+p[2]+'</strong><small>This section is part of the V1 interface. Live account data and actions will be connected in the integration phase.</small></div></section>';document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===name))}
-document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>render(b.dataset.view)));
-document.getElementById("viewPlans").addEventListener("click",()=>render("plans"));document.getElementById("profileButton").addEventListener("click",()=>render("profile"));
-document.getElementById("sendButton").addEventListener("click",()=>{const p=document.getElementById("prompt").value.trim();notify(p?"Chat connection is the next integration step.":"Write a message first.")});
-document.getElementById("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();document.getElementById("sendButton").click()}});
+const tg = window.Telegram?.WebApp;
+if (tg) {
+  tg.ready();
+  tg.expand();
+  tg.setHeaderColor?.("#100d18");
+  tg.setBackgroundColor?.("#100d18");
+}
+
+const API_BASE = (window.ZYRAXIS_API_BASE || "").replace(/\/$/, "");
+const view = document.getElementById("view");
+const toast = document.getElementById("toast");
+const homeMarkup = view.innerHTML;
+let accessToken = null;
+let profile = null;
+
+function notify(message) {
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(notify.timer);
+  notify.timer = setTimeout(() => toast.classList.remove("show"), 2600);
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[char]));
+}
+
+async function api(path, options = {}) {
+  if (!API_BASE) throw new Error("Mini App backend URL has not been configured.");
+  if (!accessToken) throw new Error("Open ZyraXis inside Telegram to authenticate.");
+  const response = await fetch(API_BASE + "/api/miniapp" + path, {
+    method: options.method || "GET",
+    headers: {
+      "Authorization": "Bearer " + accessToken,
+      ...(options.body ? { "Content-Type": "application/json" } : {})
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || "Request failed.");
+  return data;
+}
+
+async function authenticate() {
+  if (!API_BASE) return notify("Backend URL is not configured yet.");
+  if (!tg?.initData) return notify("Open this Mini App from the ZyraXis Telegram bot.");
+  try {
+    const response = await fetch(API_BASE + "/api/miniapp/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ init_data: tg.initData })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Telegram authentication failed.");
+    accessToken = data.access_token;
+    profile = await api("/profile");
+    notify("Connected to ZyraXis.");
+  } catch (error) {
+    notify(error.message);
+  }
+}
+
+function setActive(name) {
+  document.querySelectorAll(".nav-item").forEach(button => {
+    button.classList.toggle("active", button.dataset.view === name);
+  });
+}
+
+function render(name) {
+  setActive(name);
+  if (name === "home") {
+    view.innerHTML = homeMarkup;
+    bindHome();
+    return;
+  }
+  if (name === "history") return renderHistory();
+  if (name === "memory") return renderMemory();
+  if (name === "models") return renderModels();
+  if (name === "mcp") return renderMCP();
+  if (name === "profile") return renderProfile();
+  const pages = {
+    usage: ["Your usage", "Usage figures will be loaded from ZyraXis's usage service.", "Usage overview"],
+    plans: ["Choose your plan", "Plan prices and entitlements remain controlled by the backend.", "Subscription plans"],
+    features: ["Explore ZyraXis", "Feature access is checked by the backend.", "Your AI tools"]
+  };
+  const page = pages[name] || pages.features;
+  view.innerHTML = '<section class="subview"><p class="eyebrow">ZYRAXIS AI</p><h1>' + page[0] + '</h1><p>' + page[1] + '</p><div class="placeholder-card"><strong>' + page[2] + '</strong><small>This section will be connected in a later integration pass.</small></div></section>';
+}
+
+function bindHome() {
+  const send = document.getElementById("sendButton");
+  const prompt = document.getElementById("prompt");
+  if (!send || !prompt) return;
+  send.addEventListener("click", async () => {
+    const text = prompt.value.trim();
+    if (!text) return notify("Write a message first.");
+    send.disabled = true;
+    try {
+      const result = await api("/messages", { method: "POST", body: { text, feature: "chat" } });
+      if (result.status === "success") {
+        prompt.value = "";
+        view.insertAdjacentHTML("beforeend", '<div class="response-card"><strong>ZyraXis</strong><p>' + escapeHTML(result.data) + '</p></div>');
+      } else {
+        notify(result.detail || result.status || "The request could not be completed.");
+      }
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      send.disabled = false;
+    }
+  });
+  prompt.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      send.click();
+    }
+  });
+}
+
+async function renderHistory() {
+  view.innerHTML = '<section class="subview"><p class="eyebrow">YOUR CONVERSATIONS</p><h1>Message history</h1><p>Search messages ZyraXis has received and saved.</p><form id="historySearch" class="mini-form"><input id="historyQuery" minlength="2" maxlength="160" placeholder="Search your messages" required><button type="submit">Search</button></form><div id="historyResults" class="stack-list"><small>Loading conversations…</small></div></section>';
+  const results = document.getElementById("historyResults");
+  try {
+    const data = await api("/history/conversations");
+    results.innerHTML = data.items.length ? data.items.map(item =>
+      '<button class="list-card" data-conversation="' + escapeHTML(item.id) + '"><strong>' + escapeHTML(item.title || item.feature) + '</strong><small>' + escapeHTML(item.feature) + ' · ' + escapeHTML(item.last_message_at || "") + '</small></button>'
+    ).join("") : '<div class="placeholder-card"><strong>No grouped conversations yet</strong><small>Older messages can still be found using search.</small></div>';
+  } catch (error) {
+    results.innerHTML = '<div class="placeholder-card"><small>' + escapeHTML(error.message) + '</small></div>';
+  }
+  document.getElementById("historySearch").addEventListener("submit", async event => {
+    event.preventDefault();
+    const query = document.getElementById("historyQuery").value.trim();
+    if (query.length < 2) return;
+    results.innerHTML = "<small>Searching…</small>";
+    try {
+      const data = await api("/history/search?q=" + encodeURIComponent(query));
+      results.innerHTML = data.items.length ? data.items.map(item =>
+        '<article class="list-card"><strong>' + escapeHTML(item.role) + ' · ' + escapeHTML(item.feature) + '</strong><p>' + escapeHTML(item.snippet) + '</p><small>' + escapeHTML(item.created_at || "") + '</small></article>'
+      ).join("") : '<div class="placeholder-card"><strong>No matches</strong><small>Try another phrase.</small></div>';
+    } catch (error) {
+      results.innerHTML = '<div class="placeholder-card"><small>' + escapeHTML(error.message) + '</small></div>';
+    }
+  });
+  results.addEventListener("click", async event => {
+    const button = event.target.closest("[data-conversation]");
+    if (!button) return;
+    try {
+      const conversation = await api("/history/conversations/" + encodeURIComponent(button.dataset.conversation));
+      results.innerHTML = '<button class="text-button" id="historyBack">← Back to results</button>' + conversation.messages.map(message =>
+        '<article class="list-card"><strong>' + escapeHTML(message.role) + '</strong><p>' + escapeHTML(message.content) + '</p><small>' + escapeHTML(message.created_at || "") + '</small></article>'
+      ).join("");
+      document.getElementById("historyBack").addEventListener("click", renderHistory);
+    } catch (error) { notify(error.message); }
+  });
+}
+
+async function renderMemory() {
+  view.innerHTML = '<section class="subview"><p class="eyebrow">PERSONAL CONTEXT</p><h1>Saved memory</h1><p>Only memories you save are retained in this first version. You can edit, delete or disable retrieval.</p><div id="memoryState" class="placeholder-card">Loading memory…</div><form id="memoryCreate" class="mini-form"><input id="memoryContent" maxlength="1200" placeholder="Add a memory" required><button type="submit">Save</button></form><div id="memoryItems" class="stack-list"></div></section>';
+  const state = document.getElementById("memoryState");
+  const items = document.getElementById("memoryItems");
+  async function load() {
+    try {
+      const data = await api("/memory");
+      state.innerHTML = '<label class="toggle-row"><span>Memory retrieval</span><input type="checkbox" id="memoryToggle" ' + (data.enabled ? "checked" : "") + '></label>';
+      items.innerHTML = data.items.length ? data.items.map(item =>
+        '<article class="list-card"><p>' + escapeHTML(item.content) + '</p><small>' + escapeHTML(item.category) + '</small><div class="card-actions"><button data-delete-memory="' + escapeHTML(item.id) + '">Delete</button></div></article>'
+      ).join("") : '<div class="placeholder-card"><small>No saved memories yet.</small></div>';
+      document.getElementById("memoryToggle").addEventListener("change", async event => {
+        try { await api("/memory/settings", { method: "PUT", body: { enabled: event.target.checked } }); }
+        catch (error) { event.target.checked = !event.target.checked; notify(error.message); }
+      });
+    } catch (error) { state.textContent = error.message; }
+  }
+  await load();
+  document.getElementById("memoryCreate").addEventListener("submit", async event => {
+    event.preventDefault();
+    const input = document.getElementById("memoryContent");
+    try {
+      await api("/memory", { method: "POST", body: { content: input.value.trim(), category: "general" } });
+      input.value = "";
+      await load();
+      notify("Memory saved.");
+    } catch (error) { notify(error.message); }
+  });
+  items.addEventListener("click", async event => {
+    const button = event.target.closest("[data-delete-memory]");
+    if (!button) return;
+    try { await api("/memory/" + encodeURIComponent(button.dataset.deleteMemory), { method: "DELETE" }); await load(); }
+    catch (error) { notify(error.message); }
+  });
+}
+
+async function renderModels() {
+  view.innerHTML = '<section class="subview"><p class="eyebrow">MODEL SETTINGS</p><h1>Bring your own key</h1><p>Premium users can connect an OpenRouter key. Provider usage is billed by OpenRouter directly. ZyraXis never displays a saved key again.</p><div id="byokState" class="placeholder-card">Checking BYOK status…</div><form id="byokForm" class="settings-form"><label>OpenRouter API key<input id="byokKey" type="password" autocomplete="off" minlength="20" maxlength="500" placeholder="Paste your key" required></label><label>Model identifier<input id="byokModel" value="openai/gpt-4o-mini" maxlength="120" required></label><button type="submit">Save key</button></form><button id="removeByok" class="danger-button" type="button">Remove saved key</button></section>';
+  const state = document.getElementById("byokState");
+  try {
+    const data = await api("/byok");
+    state.innerHTML = data.configured
+      ? '<strong>Key configured</strong><small>Provider: ' + escapeHTML(data.provider) + ' · Model: ' + escapeHTML(data.model) + '</small>'
+      : '<strong>No key configured</strong><small>ZyraXis will use its standard model routing.</small>';
+    if (data.model) document.getElementById("byokModel").value = data.model;
+  } catch (error) { state.textContent = error.message; }
+  document.getElementById("byokForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const keyInput = document.getElementById("byokKey");
+    const modelInput = document.getElementById("byokModel");
+    const key = keyInput.value;
+    keyInput.value = "";
+    try {
+      await api("/byok", { method: "PUT", body: { provider: "openrouter", api_key: key, model: modelInput.value.trim() } });
+      notify("BYOK key saved.");
+      renderModels();
+    } catch (error) { notify(error.message); }
+  });
+  document.getElementById("removeByok").addEventListener("click", async () => {
+    try { await api("/byok", { method: "DELETE" }); notify("Saved key removed."); renderModels(); }
+    catch (error) { notify(error.message); }
+  });
+}
+
+function renderMCP() {
+  view.innerHTML = '<section class="subview"><p class="eyebrow">CONNECTED SERVICES</p><h1>MCP connections</h1><p>Connect external tools and services to ZyraXis with explicit permissions.</p><div class="placeholder-card"><strong>Connection management is not enabled yet</strong><small>The permission and credential layer must be completed before connecting live services. No tools are currently connected through this screen.</small></div></section>';
+}
+
+function renderProfile() {
+  const name = profile?.username ? "@" + profile.username : "Telegram account";
+  const tier = profile?.tier || "Unknown";
+  view.innerHTML = '<section class="subview"><p class="eyebrow">ACCOUNT</p><h1>Settings</h1><div class="placeholder-card"><strong>' + escapeHTML(name) + '</strong><small>Current plan: ' + escapeHTML(tier) + '</small></div><div class="stack-list"><button class="list-card" data-view="memory"><strong>Saved memory</strong><small>View and manage what ZyraXis remembers</small></button><button class="list-card" data-view="models"><strong>Model API key</strong><small>Manage premium BYOK settings</small></button><button class="list-card" data-view="mcp"><strong>Connected tools</strong><small>Manage external service permissions</small></button></div></section>';
+  view.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => render(button.dataset.view)));
+}
+
+document.querySelectorAll(".nav-item").forEach(button => {
+  button.addEventListener("click", () => render(button.dataset.view));
+});
+document.getElementById("viewPlans")?.addEventListener("click", () => render("plans"));
+document.getElementById("profileButton")?.addEventListener("click", () => render("profile"));
+bindHome();
+authenticate();
