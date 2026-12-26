@@ -137,18 +137,25 @@ async function renderHistory() {
     try {
       const data = await api("/history/search?q=" + encodeURIComponent(query));
       results.innerHTML = data.items.length ? data.items.map(item =>
-        '<article class="list-card"><strong>' + escapeHTML(item.role) + ' · ' + escapeHTML(item.feature) + '</strong><p>' + escapeHTML(item.snippet) + '</p><small>' + escapeHTML(item.created_at || "") + '</small></article>'
+        '<button class="list-card" data-message-id="' + escapeHTML(item.id) + '"><strong>' + escapeHTML(item.role) + ' · ' + escapeHTML(item.feature) + '</strong><p>' + escapeHTML(item.snippet) + '</p><small>' + escapeHTML(item.created_at || "") + ' · Open context</small></button>'
       ).join("") : '<div class="placeholder-card"><strong>No matches</strong><small>Try another phrase.</small></div>';
     } catch (error) {
       results.innerHTML = '<div class="placeholder-card"><small>' + escapeHTML(error.message) + '</small></div>';
     }
   });
   results.addEventListener("click", async event => {
-    const button = event.target.closest("[data-conversation]");
-    if (!button) return;
+    const conversationButton = event.target.closest("[data-conversation]");
+    const messageButton = event.target.closest("[data-message-id]");
     try {
-      const conversation = await api("/history/conversations/" + encodeURIComponent(button.dataset.conversation));
-      results.innerHTML = '<button class="text-button" id="historyBack">← Back to results</button>' + conversation.messages.map(message =>
+      let messages = [];
+      if (conversationButton) {
+        const conversation = await api("/history/conversations/" + encodeURIComponent(conversationButton.dataset.conversation));
+        messages = conversation.messages;
+      } else if (messageButton) {
+        const context = await api("/history/messages/" + encodeURIComponent(messageButton.dataset.messageId) + "/context");
+        messages = context.messages;
+      } else return;
+      results.innerHTML = '<button class="text-button" id="historyBack">← Back to results</button>' + messages.map(message =>
         '<article class="list-card"><strong>' + escapeHTML(message.role) + '</strong><p>' + escapeHTML(message.content) + '</p><small>' + escapeHTML(message.created_at || "") + '</small></article>'
       ).join("");
       document.getElementById("historyBack").addEventListener("click", renderHistory);
