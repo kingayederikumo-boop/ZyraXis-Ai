@@ -16,6 +16,7 @@ from app.gateway.auth import AuthService
 from app.gateway.guard import Gatekeeper
 from app.database.models import ConversationMessage, UserMemory, UserPreference
 from datetime import datetime, timezone
+from sqlalchemy import func, or_
 
 auth = AuthService()
 gate = Gatekeeper()
@@ -197,7 +198,12 @@ def cmd_history(telegram_id: str, first_name: str = None, args: str = ""):
         rows = db.query(ConversationMessage).filter(
             ConversationMessage.telegram_id == int(telegram_id),
             ConversationMessage.deleted_at.is_(None),
-            ConversationMessage.content.ilike("%" + query + "%"),
+            or_(
+                func.to_tsvector("simple", func.coalesce(ConversationMessage.content, "")).op("@@")(
+                    func.plainto_tsquery("simple", query)
+                ),
+                ConversationMessage.content.ilike("%" + query + "%"),
+            ),
         ).order_by(ConversationMessage.created_at.desc()).limit(5).all()
         if not rows:
             return "No saved messages matched that search.", None
