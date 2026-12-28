@@ -89,8 +89,11 @@ user-managed persistent memory and premium OpenRouter BYOK settings.
 
 Before deploying this branch:
 1. Inspect the live Supabase schema and confirm the current Alembic revision.
-2. Review and apply migration `0002_history_memory_byok` only after confirming
-   the live schema; do not blindly stamp or upgrade production.
+2. Do not run `alembic upgrade head` against production until the live Alembic
+   revision and schema have been reconciled. The observed production
+   `alembic_version` is `0002`, while the checked-in schema includes later
+   Plus-tier changes; migration `0003` must be reconciled without replaying
+   its quota rewrite. The Mini App migration is revision `0004`.
 3. Configure `MINIAPP_SESSION_SECRET`, `MINIAPP_ALLOWED_ORIGINS` and
    `BYOK_ENCRYPTION_KEY` as server-side secrets on the backend host.
 4. Set the actual backend origin in `miniapp/config.js`.
