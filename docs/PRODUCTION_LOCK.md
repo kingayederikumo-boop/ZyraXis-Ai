@@ -91,7 +91,12 @@ The branch adds:
 
 Before merge/deployment:
 1. Inspect the live Supabase schema and current Alembic revision.
-2. Review migration `0002_history_memory_byok` against the live schema.
+2. Review migration `0004_history_memory_byok` against the live schema.
+   The inspected production `alembic_version` reports `0002`, although the
+   live schema includes some later tier changes and does not exactly match
+   migration `0003`. Do not run `alembic upgrade head` or stamp the database
+   until migration `0003` is reconciled against production without replaying
+   its quota rewrite.
 3. Configure `MINIAPP_SESSION_SECRET`, `MINIAPP_ALLOWED_ORIGINS` and
    `BYOK_ENCRYPTION_KEY` as backend secrets.
 4. Set the real FastAPI origin in `miniapp/config.js`.
