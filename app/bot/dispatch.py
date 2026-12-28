@@ -212,6 +212,11 @@ def cmd_remember(telegram_id: str, first_name: str = None, args: str = ""):
         return "Usage: /remember a fact you want ZyraXis to retain (max 1200 characters).", None
     db = SessionLocal()
     try:
+        pref = db.query(UserPreference).filter(
+            UserPreference.telegram_id == int(telegram_id)
+        ).first()
+        if pref and not pref.memory_enabled:
+            return "Memory is off. Use /memoryon before saving new memories.", None
         db.add(UserMemory(telegram_id=int(telegram_id), content=content, category="general"))
         db.commit()
         return "Saved. I'll use this as reference context in relevant future chats.", None
