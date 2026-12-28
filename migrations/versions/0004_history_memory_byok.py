@@ -44,6 +44,20 @@ def upgrade():
       ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
     """)
     op.execute("""
+    DO $
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'conversation_messages_conversation_id_fkey'
+          AND conrelid = 'conversation_messages'::regclass
+      ) THEN
+        ALTER TABLE conversation_messages
+          ADD CONSTRAINT conversation_messages_conversation_id_fkey
+          FOREIGN KEY (conversation_id) REFERENCES conversation_sessions(id);
+      END IF;
+    END $;
+    """)
+    op.execute("""
     CREATE INDEX IF NOT EXISTS idx_conversation_messages_owner_time
       ON conversation_messages (telegram_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_conversation_messages_conversation_time
