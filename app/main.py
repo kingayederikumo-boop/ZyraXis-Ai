@@ -11,10 +11,10 @@ from app.bot.telegram_client import answer_pre_checkout_query_async, get_bot
 from app.bot.payments import parse_invoice_payload
 
 app = FastAPI()
-# Mini App uses a bearer session, not cookies. Set MINIAPP_ALLOWED_ORIGINS
-# to the deployed Mini App origin(s); wildcard is the non-credentialed default.
+# Mini App uses a bearer session, not cookies. CORS is closed by default;
+# explicitly allow only the deployed Mini App origin(s).
 _allowed_origins = [
-    origin.strip() for origin in os.getenv("MINIAPP_ALLOWED_ORIGINS", "*").split(",")
+    origin.strip() for origin in os.getenv("MINIAPP_ALLOWED_ORIGINS", "").split(",")
     if origin.strip()
 ]
 app.add_middleware(
