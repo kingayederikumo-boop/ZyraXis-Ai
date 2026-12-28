@@ -106,6 +106,52 @@ class VideoJob(Base):
     created_at = Column(DateTime(timezone=True), default=datetime.datetime.utcnow)
 
 
+class ConversationSession(Base):
+    __tablename__ = "conversation_sessions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    telegram_id = Column(BigInteger, ForeignKey("users.telegram_id"), nullable=False)
+    feature = Column(Text, nullable=False)
+    title = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), server_default=text("now()"))
+    last_message_at = Column(DateTime(timezone=True), server_default=text("now()"))
+
+
+class UserMemory(Base):
+    __tablename__ = "user_memories"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    telegram_id = Column(BigInteger, ForeignKey("users.telegram_id"), nullable=False)
+    content = Column(Text, nullable=False)
+    category = Column(Text, nullable=False, default="general")
+    source_message_id = Column(UUID(as_uuid=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), server_default=text("now()"))
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class UserPreference(Base):
+    __tablename__ = "user_preferences"
+
+    telegram_id = Column(BigInteger, ForeignKey("users.telegram_id"), primary_key=True)
+    memory_enabled = Column(Boolean, nullable=False, default=True)
+    updated_at = Column(DateTime(timezone=True), server_default=text("now()"))
+
+
+class UserModelKey(Base):
+    __tablename__ = "user_model_keys"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    telegram_id = Column(BigInteger, ForeignKey("users.telegram_id"), nullable=False)
+    provider = Column(Text, nullable=False, default="openrouter")
+    encrypted_key = Column(Text, nullable=False)
+    model = Column(Text, nullable=False, default="openai/gpt-4o-mini")
+    active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), server_default=text("now()"))
+
+
 class ConversationMessage(Base):
     __tablename__ = "conversation_messages"
 
@@ -114,4 +160,9 @@ class ConversationMessage(Base):
     feature = Column(Text, nullable=False)
     role = Column(Text, nullable=False)
     content = Column(Text, nullable=False)
+    conversation_id = Column(UUID(as_uuid=True), ForeignKey("conversation_sessions.id"), nullable=True)
+    chat_id = Column(BigInteger, nullable=True)
+    telegram_message_id = Column(BigInteger, nullable=True)
+    reply_to_message_id = Column(BigInteger, nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.datetime.utcnow)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)

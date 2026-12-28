@@ -8,12 +8,15 @@ Handles /start, /help, /menu, /usage, /premium, /chat, /roleplay,
 the worker.
 """
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
 
 from app.config import Config
 from app.database.session import SessionLocal
 from app.gateway.auth import AuthService
 from app.gateway.guard import Gatekeeper
+from app.database.models import ConversationMessage, UserMemory, UserPreference
+from datetime import datetime, timezone
+from sqlalchemy import func, or_
 
 auth = AuthService()
 gate = Gatekeeper()
@@ -28,10 +31,25 @@ def _bar(pct: int) -> str:
     return "█" * filled + "░" * (10 - filled)
 
 
+def main_reply_keyboard():
+    return ReplyKeyboardMarkup(
+        [
+            ["💬 Chat", "🎭 Roleplay"],
+            ["📄 Analyze File", "🖼 Image Studio"],
+            ["🔍 Web Search", "📊 Usage"],
+            ["🕘 History", "👑 Premium"],
+            ["⚙️ Settings"],
+        ],
+        resize_keyboard=True,
+        is_persistent=True,
+        one_time_keyboard=False,
+    )
+
+
 def cmd_start(telegram_id: str, first_name: str = None, args: str = ""):
     auth.get_or_create_user(telegram_id)
     name = f" {first_name}" if first_name else ""
-    return f"👋 Hey{name}! I'm ZyraXis AI.\n\nHow can I assist you today?", None
+    return f"👋 Hey{name}! I'm ZyraXis AI.\n\nHow can I assist you today?", main_reply_keyboard()
 
 
 def cmd_help(telegram_id: str, first_name: str = None, args: str = ""):
@@ -46,6 +64,11 @@ def cmd_help(telegram_id: str, first_name: str = None, args: str = ""):
         "/search <question> — Web search\n"
         "/code <request> — Coding assistant\n"
         "/usage — View today's usage\n"
+        "/history <words> — Search saved messages\n"
+        "/remember <fact> — Save a memory\n"
+        "/memories — List saved memories\n"
+        "/forget <memory_id> — Delete a saved memory\n"
+        "/memoryoff or /memoryon — Toggle memory retrieval\n"
         "/premium — View subscription plans\n"
         "/menu — Open the main menu\n"
     )
@@ -53,18 +76,7 @@ def cmd_help(telegram_id: str, first_name: str = None, args: str = ""):
 
 
 def cmd_menu(telegram_id: str, first_name: str = None, args: str = ""):
-    keyboard = [
-        [InlineKeyboardButton("💬 Chat with AI", callback_data="menu:chat"),
-         InlineKeyboardButton("🎭 Roleplay", callback_data="menu:roleplay")],
-        [InlineKeyboardButton("📄 Analyze File", callback_data="menu:file"),
-         InlineKeyboardButton("🖼 Generate Image", callback_data="menu:image")],
-        [InlineKeyboardButton("🎥 Generate Video", callback_data="menu:video"),
-         InlineKeyboardButton("🔍 Web Search", callback_data="menu:search")],
-        [InlineKeyboardButton("📊 Usage", callback_data="menu:usage"),
-         InlineKeyboardButton("👑 Premium", callback_data="menu:premium")],
-        [InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings")],
-    ]
-    return "Main Menu", InlineKeyboardMarkup(keyboard)
+    return "Choose an option using the menu below.", main_reply_keyboard()
 
 
 def cmd_usage(telegram_id: str, first_name: str = None, args: str = ""):
@@ -166,6 +178,115 @@ def cmd_search_prompt(telegram_id: str, first_name: str = None, args: str = ""):
     return "Send /search followed by your question, e.g. /search latest news on the Mars rover", None
 
 
+def cmd_history(telegram_id: str, first_name: str = None, args: str = ""):
+    query = args.strip()
+    if len(query) < 2:
+        return "Usage: /history words to find", None
+    db = SessionLocal()
+    try:
+        rows = db.query(ConversationMessage).filter(
+            ConversationMessage.telegram_id == int(telegram_id),
+            ConversationMessage.deleted_at.is_(None),
+            or_(
+                func.to_tsvector("simple", func.coalesce(ConversationMessage.content, "")).op("@@")(
+                    func.plainto_tsquery("simple", query)
+                ),
+                ConversationMessage.content.ilike("%" + query + "%"),
+            ),
+        ).order_by(ConversationMessage.created_at.desc()).limit(5).all()
+        if not rows:
+            return "No saved messages matched that search.", None
+        lines = ["Search results"]
+        for row in rows:
+            stamp = row.created_at.strftime("%Y-%m-%d %H:%M") if row.created_at else "Unknown date"
+            snippet = row.content[:160].replace("*", "").replace("_", "").replace("[", "").replace("]", "")
+            lines.append(row.feature + " - " + stamp + "\n" + snippet)
+        return "\n\n".join(lines), None
+    finally:
+        db.close()
+
+
+def cmd_remember(telegram_id: str, first_name: str = None, args: str = ""):
+    content = args.strip()
+    if len(content) < 2 or len(content) > 1200:
+        return "Usage: /remember a fact you want ZyraXis to retain (max 1200 characters).", None
+    db = SessionLocal()
+    try:
+        pref = db.query(UserPreference).filter(
+            UserPreference.telegram_id == int(telegram_id)
+        ).first()
+        if pref and not pref.memory_enabled:
+            return "Memory is off. Use /memoryon before saving new memories.", None
+        db.add(UserMemory(telegram_id=int(telegram_id), content=content, category="general"))
+        db.commit()
+        return "Saved. I'll use this as reference context in relevant future chats.", None
+    finally:
+        db.close()
+
+
+def cmd_memories(telegram_id: str, first_name: str = None, args: str = ""):
+    db = SessionLocal()
+    try:
+        rows = db.query(UserMemory).filter(
+            UserMemory.telegram_id == int(telegram_id),
+            UserMemory.deleted_at.is_(None),
+        ).order_by(UserMemory.updated_at.desc()).limit(8).all()
+        if not rows:
+            return "You have no saved memories.", None
+        lines = ["Saved memories (use /forget followed by the full ID to delete one)"]
+        for row in rows:
+            lines.append(str(row.id) + "\n" + row.content[:140])
+        return "\n\n".join(lines), None
+    finally:
+        db.close()
+
+
+def cmd_forget(telegram_id: str, first_name: str = None, args: str = ""):
+    from uuid import UUID
+    try:
+        memory_id = UUID(args.strip())
+    except Exception:
+        return "Usage: /forget the-full-memory-id-from-memories", None
+    db = SessionLocal()
+    try:
+        row = db.query(UserMemory).filter(
+            UserMemory.id == memory_id,
+            UserMemory.telegram_id == int(telegram_id),
+            UserMemory.deleted_at.is_(None),
+        ).first()
+        if not row:
+            return "Memory not found.", None
+        row.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+        return "Memory deleted.", None
+    finally:
+        db.close()
+
+
+def _set_memory_enabled(telegram_id: str, enabled: bool):
+    db = SessionLocal()
+    try:
+        pref = db.query(UserPreference).filter(UserPreference.telegram_id == int(telegram_id)).first()
+        if not pref:
+            db.add(UserPreference(telegram_id=int(telegram_id), memory_enabled=enabled))
+        else:
+            pref.memory_enabled = enabled
+            pref.updated_at = datetime.now(timezone.utc)
+        db.commit()
+    finally:
+        db.close()
+
+
+def cmd_memoryoff(telegram_id: str, first_name: str = None, args: str = ""):
+    _set_memory_enabled(telegram_id, False)
+    return "Memory retrieval is off. Your saved memories remain stored until you delete them.", None
+
+
+def cmd_memoryon(telegram_id: str, first_name: str = None, args: str = ""):
+    _set_memory_enabled(telegram_id, True)
+    return "Memory retrieval is on.", None
+
+
 def cmd_admin(telegram_id: str, first_name: str = None, args: str = ""):
     if not auth.is_admin(telegram_id):
         return "Not authorized.", None
@@ -235,11 +356,25 @@ def cmd_starbalance(telegram_id: str, first_name: str = None, args: str = ""):
     return STAR_BALANCE_MARKER, None
 
 
+def cmd_history_prompt(telegram_id: str, first_name: str = None, args: str = ""):
+    return "Use /history followed by words or a phrase to search your saved messages.", None
+
+
+def cmd_settings(telegram_id: str, first_name: str = None, args: str = ""):
+    return "The Mini App menu button will open your account, memory and model settings once the app is deployed and configured.", None
+
+
 COMMANDS = {
     "/start": cmd_start,
     "/help": cmd_help,
     "/menu": cmd_menu,
     "/usage": cmd_usage,
+    "/history": cmd_history,
+    "/remember": cmd_remember,
+    "/memories": cmd_memories,
+    "/forget": cmd_forget,
+    "/memoryoff": cmd_memoryoff,
+    "/memoryon": cmd_memoryon,
     "/premium": cmd_premium,
     "/chat": cmd_chat,
     "/roleplay": cmd_roleplay,
@@ -283,6 +418,24 @@ def dispatch(text: str, telegram_id: str, first_name: str = None):
     ("orchestrate", feature, args) - hand off to the Orchestrator
     None - not a known command
     """
+    button_routes = {
+        "💬 Chat": cmd_chat,
+        "🎭 Roleplay": cmd_roleplay,
+        "📄 Analyze File": cmd_analyze,
+        "🖼 Image Studio": cmd_image_prompt,
+        "🔍 Web Search": cmd_search_prompt,
+        "📊 Usage": cmd_usage,
+        "🕘 History": cmd_history_prompt,
+        "👑 Premium": cmd_premium,
+        "⚙️ Settings": cmd_settings,
+    }
+    selected = text.strip()
+    if selected in button_routes:
+        reply_text, reply_markup = button_routes[selected](
+            telegram_id, first_name=first_name, args=""
+        )
+        return ("canned", reply_text, reply_markup)
+
     parts = text.strip().split(maxsplit=1)
     command = parts[0].split("@")[0].lower()
     args = parts[1] if len(parts) > 1 else ""
