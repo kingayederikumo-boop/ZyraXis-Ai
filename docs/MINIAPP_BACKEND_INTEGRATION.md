@@ -78,7 +78,11 @@ Keep `conversation_messages` as the message store, but extend it through a revie
 
 Add indexes for owner + conversation + timestamp and for Telegram source identifiers. A conversation/session table may be added if the product needs titles, archive state, pinning or conversation-level deletion.
 
-Before migration, inspect the live production schema and existing rows. Do not assume the repository model or baseline migration perfectly describes the live database. Preserve current rows and define a safe backfill strategy for existing messages that have no conversation ID.
+Before migration, inspect the live production schema and existing rows. The
+   Mini App schema change is revision `0004` after the repository's `0003`.
+   Production currently reports Alembic revision `0002` despite partial later
+   tier-schema changes; this discrepancy must be resolved before any upgrade.
+   Do not replay migration `0003` blindly because it rebuilds `feature_limits`. Do not assume the repository model or baseline migration perfectly describes the live database. Preserve current rows and define a safe backfill strategy for existing messages that have no conversation ID.
 
 ### 3.4 Search implementation
 
