@@ -43,7 +43,7 @@ and the code is wrong. This was gotten backwards once already.
 
 ## Billing
 
-Three tiers: free / pro / expert. Stars pricing: pro=200, expert=1100
+Four tiers: free / pro / plus / expert. Stars pricing: pro=200, expert=1100
 (`Config.TIER_PRICE_STARS`). Quotas live in `feature_limits`, not in
 Python. A tier change writes both `users.tier` (fast lookup) and a
 `subscriptions` row (history) — `AuthService.set_tier()` does both, always
@@ -91,12 +91,13 @@ The branch adds:
 
 Before merge/deployment:
 1. Inspect the live Supabase schema and current Alembic revision.
-2. Review migration `0004_history_memory_byok` against the live schema.
-   The inspected production `alembic_version` reports `0002`, although the
-   live schema includes some later tier changes and does not exactly match
-   migration `0003`. Do not run `alembic upgrade head` or stamp the database
-   until migration `0003` is reconciled against production without replaying
-   its quota rewrite.
+2. Migration `0003` has been made non-destructive: it aligns tier/feature
+   constraints and never deletes, truncates, seeds or rewrites
+   `feature_limits`. The live database still reports Alembic revision
+   `0002`; migration `0004` adds the Mini App tables and columns. Do not
+   apply production migrations until the RLS exposure on
+   `conversation_messages` and `video_jobs` has been reviewed and the
+   backend's database-role behavior is confirmed.
 3. Configure `MINIAPP_SESSION_SECRET`, `MINIAPP_ALLOWED_ORIGINS` and
    `BYOK_ENCRYPTION_KEY` as backend secrets.
 4. Set the real FastAPI origin in `miniapp/config.js`.
