@@ -374,6 +374,11 @@ def list_memories(telegram_id: int = Depends(current_telegram_id)):
 def create_memory(body: MemoryCreate, telegram_id: int = Depends(current_telegram_id)):
     db = SessionLocal()
     try:
+        pref = db.query(UserPreference).filter(
+            UserPreference.telegram_id == telegram_id
+        ).first()
+        if pref and not pref.memory_enabled:
+            raise HTTPException(status_code=409, detail="Memory is disabled")
         row = UserMemory(telegram_id=telegram_id, content=body.content.strip(), category=body.category)
         db.add(row)
         db.commit()
