@@ -142,7 +142,7 @@ def current_telegram_id(authorization: str = Header(default="")) -> int:
     db = SessionLocal()
     try:
         user = db.query(User).filter(User.telegram_id == telegram_id).first()
-        if not user or user.status != "active":
+        if not user or user.status != "active" or user.deleted_at is not None:
             raise HTTPException(status_code=403, detail="Account is not active")
         return telegram_id
     finally:
@@ -155,7 +155,7 @@ def _require_premium(telegram_id: int) -> User:
     db = SessionLocal()
     try:
         user = db.query(User).filter(User.telegram_id == telegram_id).first()
-        if not user or user.status != "active" or user.tier not in {"pro", "plus", "expert"}:
+        if not user or user.status != "active" or user.deleted_at is not None or user.tier not in {"pro", "plus", "expert"}:
             raise HTTPException(status_code=403, detail="BYOK is available to premium users")
         return user
     finally:
@@ -168,7 +168,7 @@ def exchange_session(body: SessionExchange):
     user = auth_service.get_or_create_user(
         verified["telegram_id"], username=verified.get("username")
     )
-    if user.status != "active":
+    if user.status != "active" or user.deleted_at is not None:
         raise HTTPException(status_code=403, detail="Account is not active")
     return {
         "access_token": _issue_session(verified["telegram_id"]),
