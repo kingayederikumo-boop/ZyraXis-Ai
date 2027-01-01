@@ -13,7 +13,7 @@ class Config:
 
     TIER_PRICE_STARS = {
         "pro": 200,
-        "plus": 500,
+        "plus": 700,
         "expert": 1100,
     }
 
