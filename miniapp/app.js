@@ -74,6 +74,7 @@ function render(name) {
     bindHome();
     return;
   }
+  if (name === "chat") return renderChat();
   if (name === "history") return renderHistory();
   if (name === "memory") return renderMemory();
   if (name === "models") return renderModels();
@@ -118,6 +119,36 @@ function bindHome() {
   });
 }
 
+
+
+async function renderChat() {
+  view.innerHTML = '<section class="subview chat-view"><p class="eyebrow">YOUR AI WORKSPACE</p><h1>Chat</h1><p>Ask a question, explore an idea or work through a task.</p><div id="chatMessages" class="stack-list"><div class="placeholder-card"><small>Your conversation starts here.</small></div></div><form id="chatForm" class="chat-composer"><textarea id="chatPrompt" rows="3" maxlength="12000" placeholder="Message ZyraXis…"></textarea><div><small>Automatic model routing</small><button class="send-button" id="chatSend" type="submit">↑</button></div></form></section>';
+  const form = document.getElementById("chatForm");
+  const input = document.getElementById("chatPrompt");
+  const messages = document.getElementById("chatMessages");
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    const send = document.getElementById("chatSend");
+    send.disabled = true;
+    messages.insertAdjacentHTML("beforeend", '<article class="list-card chat-message user-message"><strong>You</strong><p>' + escapeHTML(text) + '</p></article>');
+    input.value = "";
+    try {
+      const result = await api("/messages", { method:"POST", body:{text,feature:"chat"} });
+      if (result.status === "success") {
+        messages.insertAdjacentHTML("beforeend", '<article class="list-card chat-message assistant-message"><strong>ZyraXis</strong><p>' + escapeHTML(result.data) + '</p></article>');
+      } else {
+        messages.insertAdjacentHTML("beforeend", '<div class="placeholder-card"><small>' + escapeHTML(result.detail || result.status || "The request could not be completed.") + '</small></div>');
+      }
+    } catch (error) {
+      messages.insertAdjacentHTML("beforeend", '<div class="placeholder-card"><small>' + escapeHTML(error.message) + '</small></div>');
+    } finally {
+      send.disabled = false;
+      input.focus();
+    }
+  });
+}
 
 async function renderUsage() {
   view.innerHTML = '<section class="subview"><p class="eyebrow">ACCOUNT OVERVIEW</p><h1>Your usage</h1><p>Daily activity for your current plan.</p><div id="usageState" class="placeholder-card">Loading usage…</div></section>';
