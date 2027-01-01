@@ -271,32 +271,19 @@ async def _send_outcome(chat_id: str, result, chat_id_for_video: str = None, tel
         # would've been told to upgrade to a tier they already have.
         next_tier_copy = {
             "free": (
-                "You've reached today's free AI limit.\n\n"
-                "Continue with Pro and unlock:\n"
-                "• More AI conversations\n"
-                "• Better reasoning\n"
-                "• Smarter web search\n"
-                "• Video generation\n"
-                "• Faster responses\n\n"
-                "Use /premium to upgrade — 200 ⭐"
+                "You've reached today's free AI reply allowance.\\n\\n"
+                "Pro is designed for regular daily users.\\n\\n"
+                "Use /premium to compare plans — 200 ⭐"
             ),
             "pro": (
-                "You've reached today's Pro limit.\n\n"
-                "Continue with Plus and unlock:\n"
-                "• Advanced reasoning & web search\n"
-                "• Basic Coding Assistant\n"
-                "• Basic Research Mode\n"
-                "• Higher limits across the board\n\n"
-                "Use /premium to upgrade — 500 ⭐"
+                "Your current Pro allowance has been reached.\\n\\n"
+                "Plus is designed for students.\\n\\n"
+                "Use /premium to compare plans — 700 ⭐"
             ),
             "plus": (
-                "You've reached today's Plus limit.\n\n"
-                "Continue with Expert and unlock:\n"
-                "• Full Coding Assistant\n"
-                "• Advanced Research Mode\n"
-                "• Unlimited roleplay (fair use)\n"
-                "• Highest priority processing\n\n"
-                "Use /premium to upgrade — 1100 ⭐"
+                "Your current Plus allowance has been reached.\\n\\n"
+                "Expert is designed for developers.\\n\\n"
+                "Use /premium to compare plans — 1100 ⭐"
             ),
         }
 
