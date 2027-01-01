@@ -75,6 +75,7 @@ function render(name) {
     return;
   }
   if (name === "chat") return renderChat();
+  if (name === "image") return renderImage();
   if (name === "history") return renderHistory();
   if (name === "memory") return renderMemory();
   if (name === "models") return renderModels();
@@ -120,6 +121,36 @@ function bindHome() {
 }
 
 
+
+
+async function renderImage() {
+  view.innerHTML = '<section class="subview"><p class="eyebrow">CREATIVE STUDIO</p><h1>Image Studio</h1><p>Describe the image you want to create. Your daily image allowance is shared with image editing.</p><form id="imageForm" class="settings-form"><label>Image description<textarea id="imagePrompt" rows="4" maxlength="4000" placeholder="Describe the scene, subject, style and details…" required></textarea></label><button id="imageGenerate" type="submit">Generate image</button></form><div id="imageResult" class="stack-list"></div></section>';
+  const form = document.getElementById("imageForm");
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const prompt = document.getElementById("imagePrompt").value.trim();
+    if (prompt.length < 3) return notify("Add a little more detail to the prompt.");
+    const button = document.getElementById("imageGenerate");
+    const result = document.getElementById("imageResult");
+    button.disabled = true;
+    button.textContent = "Generating…";
+    result.innerHTML = '<div class="placeholder-card"><small>Creating your image. This may take a moment.</small></div>';
+    try {
+      const data = await api("/image", {method:"POST",body:{prompt}});
+      if (data.status !== "success" || !data.data) {
+        throw new Error(data.detail || data.message || "Image generation could not be completed.");
+      }
+      const encoded = String(data.data);
+      if (!/^[A-Za-z0-9+/=_-]+$/.test(encoded)) throw new Error("The image provider returned an invalid image.");
+      result.innerHTML = '<article class="list-card"><strong>Your image</strong><img class="generated-image" alt="Generated image" src="data:image/png;base64,' + encoded + '"></article>';
+    } catch (error) {
+      result.innerHTML = '<div class="placeholder-card"><strong>Generation failed</strong><small>' + escapeHTML(error.message) + '</small></div>';
+    } finally {
+      button.disabled = false;
+      button.textContent = "Generate image";
+    }
+  });
+}
 
 async function renderChat() {
   view.innerHTML = '<section class="subview chat-view"><p class="eyebrow">YOUR AI WORKSPACE</p><h1>Chat</h1><p>Ask a question, explore an idea or work through a task.</p><div id="chatMessages" class="stack-list"><div class="placeholder-card"><small>Your conversation starts here.</small></div></div><form id="chatForm" class="chat-composer"><textarea id="chatPrompt" rows="3" maxlength="12000" placeholder="Message ZyraXis…"></textarea><div><small>Automatic model routing</small><button class="send-button" id="chatSend" type="submit">↑</button></div></form></section>';
