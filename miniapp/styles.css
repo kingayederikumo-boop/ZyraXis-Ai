@@ -52,3 +52,11 @@ body{background:var(--bg)}
 .settings-form textarea{width:100%;min-height:112px;resize:vertical;padding:13px 12px;border:1px solid #3a3049;border-radius:14px;background:#171220;color:var(--text);font:13px/1.5 "DM Sans",sans-serif;outline:none}
 .settings-form textarea:focus{border-color:#9b6bff}
 .settings-form button:disabled{opacity:.55}
+
+/* Remove the remaining decorative glow/gradient treatments. */
+.plan-orb{display:none}
+.quick-icon.violet{background:#45305f;color:#d2baff}
+.quick-icon.pink{background:#522a4d;color:#f1b4e4}
+.quick-icon.blue{background:#223d5d;color:#b4d7ff}
+.quick-icon.amber{background:#554124;color:#f5d49b}
+.brand-mark{transform:none;background:#261d35;border-color:#9b6bff}
