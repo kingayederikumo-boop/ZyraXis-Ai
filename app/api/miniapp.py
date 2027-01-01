@@ -551,9 +551,8 @@ def get_usage(telegram_id: int = Depends(current_telegram_id)):
         user = db.query(User).filter(User.telegram_id == telegram_id).first()
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
-        today_start = datetime.now().astimezone().replace(
-            hour=0, minute=0, second=0, microsecond=0
-        )
+        # Match Gatekeeper's server-local daily reset boundary exactly.
+        today_start = datetime.combine(datetime.now().date(), datetime.min.time())
         features = {
             "chat": "AI replies",
             "image_edit": "Image generations and edits",
