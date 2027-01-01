@@ -38,3 +38,12 @@ body{background:var(--bg)}
 .plan-price{font:600 23px "Space Grotesk";margin:9px 0}
 .plan-card p{margin:6px 0}
 .plan-tag{display:inline-block;background:#34234f;color:#d9c5ff;padding:5px 9px;border-radius:8px;font-size:9px;letter-spacing:.5px}
+
+.chat-composer{position:sticky;bottom:calc(74px + env(safe-area-inset-bottom));margin-top:16px;padding:12px;background:#211a2e;border:1px solid #44345d;border-radius:19px}
+.chat-composer textarea{display:block;width:100%;resize:vertical;min-height:66px;max-height:180px;border:0;outline:0;background:transparent;color:var(--text);font:14px/1.5 "DM Sans",sans-serif}
+.chat-composer textarea::placeholder{color:#887e98}
+.chat-composer>div{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px}
+.chat-composer small{font-size:10px;color:var(--muted)}
+.chat-message p{white-space:pre-wrap;overflow-wrap:anywhere}
+.user-message{background:#2a2040;border-color:#594477}
+.assistant-message{background:#1b1625}
