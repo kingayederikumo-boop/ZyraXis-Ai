@@ -59,6 +59,10 @@ class MiniAppMessage(BaseModel):
     feature: str = Field(default="chat", min_length=1, max_length=30)
 
 
+class MiniAppImageRequest(BaseModel):
+    prompt: str = Field(min_length=3, max_length=4000)
+
+
 def _b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
 
@@ -605,3 +609,21 @@ def get_plans(telegram_id: int = Depends(current_telegram_id)):
         }
     finally:
         db.close()
+
+
+
+@router.post("/image")
+def generate_miniapp_image(
+    body: MiniAppImageRequest,
+    telegram_id: int = Depends(current_telegram_id),
+):
+    """Generate an image through the existing server-side image provider.
+
+    The orchestrator owns quota checks and usage recording; the provider key
+    never leaves the backend.
+    """
+    from app.orchestrator.router import Orchestrator
+
+    return Orchestrator().handle_message(
+        str(telegram_id), body.prompt, feature="image"
+    )
