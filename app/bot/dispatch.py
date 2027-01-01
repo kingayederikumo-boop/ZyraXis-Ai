@@ -99,18 +99,17 @@ def cmd_usage(telegram_id: str, first_name: str = None, args: str = ""):
 def cmd_premium(telegram_id: str, first_name: str = None, args: str = ""):
     text = (
         "*ZyraXis Premium*\n\n"
+        "*Free* — Try ZyraXis and explore its features.\n\n"
         "*Pro* — 200 ⭐\n"
-        "Better reasoning, better web search, video generation, faster responses.\n\n"
-        "*Plus* — 500 ⭐\n"
-        "Everything in Pro, plus advanced reasoning, advanced web search, "
-        "basic Coding Assistant and Research Mode, early access to selected features.\n\n"
+        "Your AI for everyday life. Designed for regular daily users.\n\n"
+        "*Plus* — 700 ⭐\n"
+        "Study smarter. Learn more. Do better. Designed for students.\n\n"
         "*Expert* — 1100 ⭐\n"
-        "Full Coding Assistant, Advanced Research Mode, best available reasoning, "
-        "highest priority, unlimited roleplay (fair use)."
+        "Your development workspace, powered by AI. Designed for developers."
     )
     keyboard = [
         [InlineKeyboardButton("Upgrade to Pro — 200⭐", callback_data="upgrade:pro")],
-        [InlineKeyboardButton("Upgrade to Plus — 500⭐", callback_data="upgrade:plus")],
+        [InlineKeyboardButton("Upgrade to Plus — 700⭐", callback_data="upgrade:plus")],
         [InlineKeyboardButton("Upgrade to Expert — 1100⭐", callback_data="upgrade:expert")],
     ]
     return text, InlineKeyboardMarkup(keyboard)
