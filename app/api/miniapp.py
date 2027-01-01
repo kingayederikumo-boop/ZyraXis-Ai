@@ -20,7 +20,7 @@ from app.config import Config
 from app.database.session import SessionLocal
 from app.database.models import (
     ConversationMessage, ConversationSession, User, UserMemory,
-    UserModelKey, UserPreference,
+    UserModelKey, UserPreference, FeatureLimit, UsageEvent,
 )
 from app.gateway.auth import AuthService
 from app.services.secret_store import encrypt_secret, SecretStoreUnavailable
@@ -534,5 +534,74 @@ def delete_byok(telegram_id: int = Depends(current_telegram_id)):
         ).delete(synchronize_session=False)
         db.commit()
         return {"configured": False}
+    finally:
+        db.close()
+
+
+
+@router.get("/usage")
+def get_usage(telegram_id: int = Depends(current_telegram_id)):
+    """Return today's server-recorded usage and the active tier's DB limits."""
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.telegram_id == telegram_id).first()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        today_start = datetime.now().astimezone().replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        features = {
+            "chat": "AI replies",
+            "image_edit": "Image generations and edits",
+            "uploads": "File uploads",
+        }
+        limits = {
+            row.feature: row.daily_limit
+            for row in db.query(FeatureLimit).filter(
+                FeatureLimit.tier == user.tier,
+                FeatureLimit.feature.in_(list(features)),
+            ).all()
+        }
+        items = []
+        for feature, label in features.items():
+            used = db.query(func.count(UsageEvent.id)).filter(
+                UsageEvent.telegram_id == telegram_id,
+                UsageEvent.feature == feature,
+                UsageEvent.created_at >= today_start,
+            ).scalar() or 0
+            limit = limits.get(feature, 0)
+            items.append({
+                "feature": feature,
+                "label": label,
+                "used": int(used),
+                "limit": int(limit),
+                "unlimited": limit < 0,
+                "remaining": None if limit < 0 else max(0, int(limit) - int(used)),
+            })
+        return {"tier": user.tier, "items": items}
+    finally:
+        db.close()
+
+
+@router.get("/plans")
+def get_plans(telegram_id: int = Depends(current_telegram_id)):
+    """Return approved tier positioning and server-owned Stars prices."""
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.telegram_id == telegram_id).first()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        names = {"free": "Free", "pro": "Pro", "plus": "Plus", "expert": "Expert"}
+        return {
+            "current_tier": user.tier,
+            "plans": [
+                {
+                    "tier": tier,
+                    "name": names[tier],
+                    "price_stars": Config.TIER_PRICE_STARS.get(tier, 0),
+                }
+                for tier in ("free", "pro", "plus", "expert")
+            ],
+        }
     finally:
         db.close()
