@@ -79,9 +79,9 @@ function render(name) {
   if (name === "models") return renderModels();
   if (name === "mcp") return renderMCP();
   if (name === "profile") return renderProfile();
+  if (name === "usage") return renderUsage();
+  if (name === "plans") return renderPlans();
   const pages = {
-    usage: ["Your usage", "Usage figures will be loaded from ZyraXis's usage service.", "Usage overview"],
-    plans: ["Choose your plan", "Plan prices and entitlements remain controlled by the backend.", "Subscription plans"],
     features: ["Explore ZyraXis", "Feature access is checked by the backend.", "Your AI tools"]
   };
   const page = pages[name] || pages.features;
@@ -116,6 +116,54 @@ function bindHome() {
       send.click();
     }
   });
+}
+
+
+async function renderUsage() {
+  view.innerHTML = '<section class="subview"><p class="eyebrow">ACCOUNT OVERVIEW</p><h1>Your usage</h1><p>Daily activity for your current plan.</p><div id="usageState" class="placeholder-card">Loading usage…</div></section>';
+  const state = document.getElementById("usageState");
+  try {
+    const data = await api("/usage");
+    const labels = {chat:"AI replies",image_edit:"Image generations and edits",uploads:"File uploads"};
+    state.innerHTML = '<strong>Current plan: ' + escapeHTML(data.tier) + '</strong>' +
+      data.items.map(item => {
+        const used = Number(item.used || 0);
+        const limit = Number(item.limit);
+        const unlimited = item.unlimited || limit < 0;
+        const pct = unlimited ? 0 : (limit > 0 ? Math.min(100, Math.round(used / limit * 100)) : 100);
+        const value = unlimited ? used + ' used' : used + ' / ' + limit;
+        return '<div class="usage-row"><div class="usage-meta"><strong>' + escapeHTML(labels[item.feature] || item.label || item.feature) + '</strong><small>' + value + (unlimited ? '' : ' today') + '</small></div><div class="usage-meter"><span style="width:' + pct + '%"></span></div></div>';
+      }).join("") +
+      '<small>Daily allowances reset automatically. File analysis job allowances will appear when separate job tracking is deployed.</small>';
+  } catch (error) {
+    state.innerHTML = '<strong>Usage unavailable</strong><small>' + escapeHTML(error.message) + '</small>';
+  }
+}
+
+async function renderPlans() {
+  view.innerHTML = '<section class="subview"><p class="eyebrow">ZYRAXIS MEMBERSHIP</p><h1>Choose your plan</h1><p>Plans are designed around how you use ZyraXis.</p><div id="plansState" class="stack-list">Loading plans…</div></section>';
+  const state = document.getElementById("plansState");
+  try {
+    const data = await api("/plans");
+    const copy = {
+      free:["Discover what AI can do.","For trying ZyraXis and exploring its features."],
+      pro:["Your AI for everyday life.","For regular daily use."],
+      plus:["Study smarter. Learn more. Do better.","For students who want an everyday study companion."],
+      expert:["Your development workspace, powered by AI.","For developers and technical workflows."]
+    };
+    state.innerHTML = data.plans.map(plan => {
+      const detail = copy[plan.tier] || ["", ""];
+      const current = plan.tier === data.current_tier;
+      const price = plan.price_stars === 0 ? "Free" : Number(plan.price_stars).toLocaleString() + " Stars";
+      return '<article class="plan-card ' + (current ? 'current' : '') + '">' +
+        (current ? '<span class="plan-tag">CURRENT PLAN</span>' : '') +
+        '<h2>' + escapeHTML(plan.name) + '</h2><div class="plan-price">' + price + '</div>' +
+        '<p><strong>' + escapeHTML(detail[0]) + '</strong></p><p>' + escapeHTML(detail[1]) + '</p>' +
+        '</article>';
+    }).join("") + '<div class="placeholder-card"><strong>Plan changes</strong><small>To upgrade or change your plan, use the Premium option in the ZyraXis Telegram bot. Checkout inside the Mini App will be connected after invoice-link support is added.</small></div>';
+  } catch (error) {
+    state.innerHTML = '<div class="placeholder-card"><strong>Plans unavailable</strong><small>' + escapeHTML(error.message) + '</small></div>';
+  }
 }
 
 async function renderHistory() {
